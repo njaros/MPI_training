@@ -3,7 +3,7 @@ NAME = tree_build_and_split
 all: build run
 
 build:
-	mpicc ${NAME}.c -o ${NAME}.exe
+	mpic++ ${NAME}.cpp -o ${NAME}.exe
 
 run:
 	mpirun ${NAME}.exe

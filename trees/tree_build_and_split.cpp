@@ -1,8 +1,8 @@
 #include <mpi.h>
-#include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
+#include <unordered_map>
 
 #define OR 0
 #define AND 1
@@ -10,43 +10,67 @@
 #define ADD 3
 #define SUB 4
 
-typedef struct node {
-    struct node *parent;
-    struct node *left;
-    struct node *right;
+class Node {
+
+    public:
+
+    Node *parent;
+    Node *left;
+    Node *right;
     int value;
     int op;
-} node;
 
-int is_leaf(node *n) {
-    if (n->left == NULL) {
-        return 1;
-    }
-    return 0;
-}
+    Node() {}
 
-int do_op(node *n) {
-    if (is_leaf(n)) {
-        return n->value;
+    Node(Node *parent): parent(parent), left(nullptr), right(nullptr), value(0), op(0) {}
+
+    Node(int worldSize, int depth, Node *parent): Node(parent) {
+        if (depth == worldSize + 10) {
+            value = rand() % 100;
+        }
+        else {
+            op = rand() % 5;
+            left = new Node(worldSize, depth + 1, this);
+            right = new Node(worldSize, depth + 1, this);
+        }
+    }
+    ~Node() {
+        delete(left);
+        delete(right);
     }
 
-    switch (n->op)
-    {
-    case AND:
-        return do_op(n->left) & do_op(n->right);
-    case OR:
-        return do_op(n->left) | do_op(n->right);
-    case XOR:
-        return do_op(n->left) ^ do_op(n->right);
-    case ADD:
-        return do_op(n->left) + do_op(n->right);
-    case SUB:
-        return do_op(n->left) - do_op(n->right);
-    default:
-        fprintf("Unknown Operation: %d, exit program.\n", n->op);
-        exit(1);
+    int is_leaf() const {
+        if (left == nullptr) {
+            return 1;
+        }
+        return 0;
     }
-}
+
+    int do_op() const {
+        if (is_leaf()) {
+            return value;
+        }
+
+        switch (op)
+        {
+            case AND:
+                return left->do_op() & right->do_op();
+            case OR:
+                return left->do_op() | right->do_op();
+            case XOR:
+                return left->do_op() ^ right->do_op();
+            case ADD:
+                return left->do_op() + right->do_op();
+            case SUB:
+                return left->do_op() - right->do_op();
+            default:
+                fprintf(stderr, "Unknown Operation: %d, exit program.\n", op);
+                exit(1);
+        }
+    }
+
+
+};
 
 int handle_error(int error, int rank, int from_handle_error) {
     char str[1000];
@@ -73,36 +97,14 @@ int handle_error(int error, int rank, int from_handle_error) {
     }
 }
 
-void build(node **n, node *parent, int depth, int world_size) {
-    node *newNode = malloc(sizeof(node));
-    *newNode = (node) {.parent = parent, .left = NULL, .right = NULL};
-    *n = newNode;
-
-    if (depth == world_size + 10) {
-        newNode->value = rand() % 100;
-    }
-    else {
-        newNode->op = rand() % 5;
-        build(&newNode->left, newNode, depth + 1, world_size);
-        build(&newNode->right, newNode, depth + 1, world_size);
-    }
-}
-
-void free_node(node *n) {
-    if (n != NULL) {
-        free_node(n->left);
-        free_node(n->right);
-        free(n);
-    }
-}
-
 int main() {
     int rank;
     int world_size;
     MPI_Datatype MPI_Node;
+    std::unordered_map<Node *, Node *> addrMapping;
+
     srand(time(NULL));
 
-    
     MPI_Init(NULL, NULL);
     
     int err = MPI_Comm_size(MPI_COMM_WORLD, &world_size);
@@ -115,9 +117,9 @@ int main() {
         return handle_error(err, -1, 0);
     }
     
-    int block_length[5] = {1, 1, 1, 1, 1};
+    int block_lengths[5] = {1, 1, 1, 1, 1};
     MPI_Aint displacement[5];
-    node dummy_node;
+    Node dummy_node;
     MPI_Aint base_address;
     MPI_Get_address(&dummy_node, &base_address);
     MPI_Get_address(&dummy_node.parent, &displacement[0]);
@@ -131,17 +133,22 @@ int main() {
     displacement[3] = MPI_Aint_diff(displacement[3], base_address);
     displacement[4] = MPI_Aint_diff(displacement[4], base_address);
 
-    err = MPI_Type_create_struct(5, block_length, );
+    MPI_Datatype types[5] = {MPI_AINT, MPI_AINT, MPI_AINT, MPI_INT, MPI_INT};
+
+    err = MPI_Type_create_struct(5, block_lengths, displacement, types, &MPI_Node);
     
     printf("Init: rank %d, world size: %d\n", rank, world_size);
 
     // Only rank 0 will build and split the tree.
     // (because of the random values which may differ over each processor).
+    Node *root;
     if (rank == 0) {
-        node *root = NULL;
-        build(&root, NULL, 0, world_size);
+        root = new Node(world_size, 0, nullptr);
     }
 
+    if (rank == 0) {
+        delete root;
+    }
     MPI_Finalize();
 
     return (0);
