@@ -1,10 +1,10 @@
 all: build run
 
 build:
-	mpic++ matrix.cpp -o matrix.exe
+	mpic++ matrix.cpp -o matrix
 
 run:
-	mpirun --use-hwthread-cpus -np 8 matrix.exe
+	mpirun --use-hwthread-cpus -np 8 matrix
 
 clean:
-	rm -f matrix.exe
+	rm -f matrix
