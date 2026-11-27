@@ -10,7 +10,7 @@ void Node::populateVector(std::vector<Node> &v) const {
     }
 }
 
-void Node::assignVectorIteratorToPopulate(Collectors::iterator &it, int depthMax, int depth) {
+void Node::assignVectorIteratorToPopulate(Collectors::iterator &it, int depthMax, int depth) const {
     if (depth < depthMax) {
         left->assignVectorIteratorToPopulate(it, depthMax, depth + 1);
         right->assignVectorIteratorToPopulate(it, depthMax, depth + 1);
@@ -18,6 +18,22 @@ void Node::assignVectorIteratorToPopulate(Collectors::iterator &it, int depthMax
     else {
         *it = treeAsVector();
         it++;
+    }
+}
+
+void Node::cutBranchesRec(std::vector<int>::const_iterator &it, int depth, int depthMax, std::vector<std::shared_ptr<Node>> &garbageCollector) {
+    if (depth == depthMax) {
+        value = *it;
+        garbageCollector.push_back(left);
+        garbageCollector.push_back(right);
+        right = std::shared_ptr<Node>(nullptr);
+        left = std::shared_ptr<Node>(nullptr);
+        it++;
+    }
+    else
+    {
+        left->cutBranchesRec(it, depth + 1, depthMax, garbageCollector);
+        right->cutBranchesRec(it, depth + 1, depthMax, garbageCollector);
     }
 }
 
@@ -105,7 +121,7 @@ std::vector<Node> Node::treeAsVector() const {
     return collector;
 }
 
-Node::Collectors Node::treesAsVectorFromDepth(int depthMax) {
+Node::Collectors Node::treesAsVectorFromDepth(int depthMax) const {
     Collectors cols(powl(2, depthMax));
     Collectors::iterator it = cols.begin();
     assignVectorIteratorToPopulate(it, depthMax, 0);
@@ -123,6 +139,9 @@ int Node::isLeaf() const {
     return 0;
 }
 
+/**
+ * In this training the operations are really fast (+, 0, |, &, ^), but we can imagine slower operations unstead (like ppcm, n-rt, log...).
+ */
 int Node::do_op() const {
     if (isLeaf()) {
         return value;
@@ -144,4 +163,22 @@ int Node::do_op() const {
             fprintf(stderr, "Unknown Operation: %d, exit program.\n", op);
             exit(1);
     }
+}
+
+void Node::cutBranches(const std::vector<int> &branchOpResults, std::vector<std::shared_ptr<Node>> &garbageCollector) {
+    int depthToCut = 0;
+    int res_size = branchOpResults.size();
+    if (res_size == 0) {
+        throw(std::length_error("branch results cannot be empty.\n"));
+    }
+    // manual log2 to stay in int type and to filter wrong entries.
+    while (res_size > 1) {
+        if (res_size % 2 == 1) {
+            throw(std::length_error("The number of branch to cut must be a power of 2, but the number of results received is not.\n"));
+        }
+        res_size /= 2;
+        depthToCut += 1;
+    }
+    std::vector<int>::const_iterator it = branchOpResults.begin();
+    cutBranchesRec(it, 0, depthToCut, garbageCollector);
 }

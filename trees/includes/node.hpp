@@ -4,7 +4,7 @@
 #include <vector>
 #include <stack>
 #include <memory>
-#include <math.h>
+#include <cmath>
 #include <stdlib.h>
 #include <stdio.h>
 #include <iostream>
@@ -28,7 +28,9 @@ class Node {
 
     void populateVector(std::vector<Node> &v) const;
 
-    void assignVectorIteratorToPopulate(Collectors::iterator &it, int depthMax, int depth);
+    void assignVectorIteratorToPopulate(Collectors::iterator &it, int depthMax, int depth) const;
+
+    void cutBranchesRec(std::vector<int>::const_iterator &it, int depth, int depthMax, std::vector<std::shared_ptr<Node>> &garbageCollector);
 
     public:
 
@@ -54,6 +56,8 @@ class Node {
 
     int size() const;
 
+    void cutBranches(const std::vector<int> &branchOpResults, std::vector<std::shared_ptr<Node>> &garbageCollector);
+
     std::vector<int> sizesFromDepth(int depthStart, int depth) const;
 
     // To pass all the node in one send, we can first copy all node in a vector,
@@ -62,7 +66,7 @@ class Node {
     // then right children.
     std::vector<Node> treeAsVector() const;
 
-    Collectors treesAsVectorFromDepth(int depthMax);
+    Collectors treesAsVectorFromDepth(int depthMax) const;
 
     int isLeaf() const;
 
